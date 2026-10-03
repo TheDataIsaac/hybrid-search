@@ -1,0 +1,28 @@
+# Which part of freeCodeCamp's open curriculum we use, and which version of it.
+#
+# The curriculum is public on GitHub. We never copy it into this repository. The `fetch` command downloads
+# just these folders, at exactly this commit, so everyone who runs it gets the same text.
+
+[source]
+repo = "https://github.com/freeCodeCamp/freeCodeCamp.git"
+# A fixed commit, not "main". If the curriculum changes later, the text we use does not silently change.
+ref = "835e847c13cf9aec861eaea9525a3491f719c6dd"
+language = "english"
+
+[selection]
+# Certifications to use. Each one lists "blocks", and each block holds lessons.
+superblocks = [
+    "relational-databases-v9",    # SQL, Bash, PostgreSQL, database design
+    "python-v9",                  # Python lectures and review summaries
+    "data-analysis-with-python",  # NumPy and data analysis
+    "data-visualization",         # charts and JSON/APIs
+]
+
+# Blocks we skip:
+#   workshop-, lab-, quiz-  code-along steps, practice and quizzes with very little prose
+#   review-                 summaries that restate the lectures, so the same text would appear twice
+#   top-                    material from The Odin Project, which has a different (non-commercial) license
+exclude_block_prefixes = ["top-", "quiz-", "workshop-", "lab-", "review-"]
+
+# A lesson needs at least this many characters of real text to count as a document.
+min_chars = 400

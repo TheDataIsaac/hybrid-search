@@ -1,0 +1,15 @@
+# Environment and secrets
+.venv/
+.env
+
+# Downloaded and generated data. Rebuild it with the commands in the README.
+# The freeCodeCamp text is never stored in this repository.
+data/
+
+# Python and tool caches
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.ipynb_checkpoints/
