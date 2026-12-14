@@ -12,10 +12,10 @@ from .chunking import split_into_chunks
 from .embeddings import Embedder
 
 
-def build_index():
-    started = time.time()
+def make_chunks(documents: list[dict]) -> list[dict]:
+    """Cut every document into chunks. Each chunk keeps its lesson's title, section and link."""
     chunks = []
-    for doc in load_documents():
+    for doc in documents:
         for position, piece in enumerate(split_into_chunks(doc["text"])):
             chunks.append(
                 {
@@ -29,6 +29,12 @@ def build_index():
                     "search_text": f"{doc['title']}. {doc['section']}.\n{piece}",
                 }
             )
+    return chunks
+
+
+def build_index():
+    started = time.time()
+    chunks = make_chunks(load_documents())
 
     print(f"{len(chunks)} chunks from {len({c['doc_id'] for c in chunks})} documents. Making embeddings...")
     embedder = Embedder()

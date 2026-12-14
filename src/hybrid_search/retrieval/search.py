@@ -16,13 +16,20 @@ CANDIDATES = 50  # how many top chunks each method passes on to the merge
 
 
 class SearchEngine:
-    def __init__(self):
-        if not (INDEX_DIR / "chunks.json").exists():
-            raise SystemExit("No index yet. Run:  python -m hybrid_search index")
-        self.chunks = json.loads((INDEX_DIR / "chunks.json").read_text(encoding="utf-8"))
-        self.embeddings = np.load(INDEX_DIR / "embeddings.npy")
+    def __init__(self, chunks: list[dict] | None = None, embeddings: np.ndarray | None = None, embedder=None):
+        """Load the saved index from data/index/, or use the chunks, embeddings and embedder given.
+
+        The tests pass a few hand-made chunks and a small stand-in embedder, so they run without the model or the index.
+        """
+        if chunks is None:
+            if not (INDEX_DIR / "chunks.json").exists():
+                raise SystemExit("No index yet. Run:  python -m hybrid_search index")
+            chunks = json.loads((INDEX_DIR / "chunks.json").read_text(encoding="utf-8"))
+            embeddings = np.load(INDEX_DIR / "embeddings.npy")
+        self.chunks = chunks
+        self.embeddings = embeddings
         self.bm25 = BM25([c["search_text"] for c in self.chunks])
-        self.embedder = Embedder()
+        self.embedder = embedder or Embedder()
 
     def search(self, query: str, top_k: int = 5, mode: str = "hybrid") -> list[dict]:
         # Meaning search: cosine similarity of the question with every chunk.
