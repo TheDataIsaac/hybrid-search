@@ -18,7 +18,8 @@ fetch  ->  convert  ->  index  ->  search
 
 1. **fetch** downloads only the lesson folders we want, at one fixed version of the freeCodeCamp repository.
 2. **convert** cleans each lesson file into a document: title, text and a link.
-3. **index** cuts each document into chunks of at most 900 characters and gives every chunk an embedding.
+3. **index** cuts each document into chunks of at most 900 characters (chunks do not overlap) and gives every chunk
+   an embedding.
 4. **search** scores every chunk with keyword search and with meaning search, merges the two rankings, and shows each
    lesson once, at its best chunk.
 5. **ask** (optional) gives the best chunks to a language model, which answers using only them and cites the lessons.
@@ -52,6 +53,37 @@ Each result shows where keyword search and meaning search placed it.
 
 `notebooks/try_it.ipynb` walks through it step by step: real questions, the three search modes side by side, and the language-model answer.
 
+## Tests
+
+The tests run offline in under a second. They need no model download, no index and no API key.
+
+```
+pip install -e ".[dev]"
+pytest
+```
+
+They cover chunking (the size limit, where chunks break, and that no text is lost, repeated or reordered), BM25 (one
+score worked out by hand from the formula, rare words, repeated words, chunk length), rank fusion, and search (each
+lesson once at its best chunk, the three modes, empty questions). In the tests, meaning search uses a small stand-in
+for the model (`tests/helpers.py`) that treats a fixed list of words as having the same meaning.
+
+`tests/test_eval_metrics.py` is a small retrieval eval: 12 made-up lessons and 10 questions. Some questions are worded
+differently from their lesson, which keyword search misses, and some name an exact command, which meaning search mixes
+up with similar lessons. Run `pytest tests/test_eval_metrics.py -s` to print the table:
+
+| Mode            | MRR@3 | Recall@3 |
+| --------------- | ----- | -------- |
+| keyword (bm25)  | 0.80  | 0.80     |
+| meaning (dense) | 0.73  | 0.80     |
+| hybrid          | 0.95  | 1.00     |
+
+The test fails if hybrid stops beating both. These numbers show that the merge covers each method's blind spot. They
+come from made-up lessons and a stand-in model, so they say nothing about quality on the real freeCodeCamp lessons;
+that needs a labelled set of real questions.
+
+GitHub Actions runs `ruff check`, `ruff format --check` and `pytest` on every push and pull request
+(`.github/workflows/ci.yml`).
+
 ## Layout
 
 ```
@@ -61,6 +93,7 @@ src/hybrid_search/
   ingest/           fetch.py (download), convert.py (clean into documents)
   retrieval/        chunking.py, bm25.py, embeddings.py, fusion.py, index.py, search.py
 config/corpus.toml  which lessons to use, and the fixed version
+tests/              offline tests and the small retrieval eval
 ```
 
 ## License and credits
