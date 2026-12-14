@@ -54,3 +54,11 @@ def test_chunks_do_not_overlap_and_keep_every_word_in_order():
 def test_one_enormous_sentence_is_cut_into_full_size_pieces():
     giant = "x" * 250
     assert split_into_chunks(giant, max_chars=100) == ["x" * 100, "x" * 100, "x" * 50]
+
+
+def test_text_before_an_enormous_sentence_stays_in_front_of_it():
+    # A short sentence followed by one longer than the limit (long code lines in lessons look like this).
+    text = "Short intro. " + "y" * 250
+    chunks = split_into_chunks(text, max_chars=100)
+    assert "".join(chunks).replace(" ", "") == text.replace(" ", "")
+    assert chunks[0] == "Short intro."

@@ -17,6 +17,9 @@ def split_into_chunks(text: str, max_chars: int = MAX_CHARS) -> list[str]:
         current = ""
         for sentence in re.split(r"(?<=[.!?])\s+", paragraph):
             while len(sentence) > max_chars:  # one enormous sentence: cut it anywhere
+                if current:  # save the sentences before it first, so the text stays in order
+                    pieces.append(current)
+                    current = ""
                 pieces.append(sentence[:max_chars])
                 sentence = sentence[max_chars:]
             if current and len(current) + len(sentence) + 1 > max_chars:
