@@ -11,6 +11,11 @@ from .fetch import load_config
 # The parts of a lesson file we keep.
 KEEP_SECTIONS = {"description", "instructions"}
 
+# Code in a lesson: a fenced block (between lines of ```) or an inline span (between single backticks).
+CODE = re.compile(r"(^[ \t]*```.*?^[ \t]*```[ \t]*$|`[^`\n]+`)", flags=re.DOTALL | re.MULTILINE)
+# A tag has a letter straight after "<" or "</", so "a < 5" is not a tag.
+HTML_TAG = re.compile(r"</?[A-Za-z][^<>]*>")
+
 
 def parse_header(text: str):
     """Split a lesson file into (header fields, body). The header sits between two lines of '---'."""
@@ -44,9 +49,11 @@ def keep_wanted_sections(body: str) -> str:
 
 
 def clean_text(text: str) -> str:
-    """Remove HTML tags and editor markers, and tidy the whitespace."""
-    text = re.sub(r"<[^>]+>", "", text)
-    text = html.unescape(text).replace("\\-", "-")
+    """Remove HTML tags and editor markers, and tidy the whitespace. HTML is only cleaned outside code."""
+    parts = CODE.split(text)  # prose and code take turns: prose at 0, 2, 4..., code at 1, 3, 5...
+    for i in range(0, len(parts), 2):
+        parts[i] = html.unescape(HTML_TAG.sub("", parts[i])).replace("\\-", "-")
+    text = "".join(parts)
     text = re.sub(r"--fcc-editable-region--", "", text)
     text = re.sub(r"[ \t]+\n", "\n", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
