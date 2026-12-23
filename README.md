@@ -77,9 +77,23 @@ up with similar lessons. Run `pytest tests/test_eval_metrics.py -s` to print the
 | meaning (dense) | 0.73  | 0.80     |
 | hybrid          | 0.95  | 1.00     |
 
-The test fails if hybrid stops beating both. These numbers show that the merge covers each method's blind spot. They
-come from made-up lessons and a stand-in model, so they say nothing about quality on the real freeCodeCamp lessons;
-that needs a labelled set of real questions.
+The test fails if hybrid stops beating both. These numbers show that the merge can cover each method's blind spot. They
+come from made-up lessons and a stand-in model, so they say nothing about quality on the real freeCodeCamp lessons.
+
+**On the real lessons, meaning search wins so far.** Step 4 of `notebooks/try_it.ipynb` asks six real questions
+against the real index and model. `python scripts/eval_real_questions.py` runs the same six offline (index built on
+23 December 2026):
+
+| Mode            | MRR@10 | Recall@3 | Place of the right lesson, per question |
+| --------------- | ------ | -------- | --------------------------------------- |
+| keyword (bm25)  | 0.47   | 0.50     | 1, 1, 2, 5, -, 7                        |
+| meaning (dense) | 0.79   | 0.83     | 1, 1, 1, 1, 2, 4                        |
+| hybrid          | 0.65   | 0.67     | 1, 1, 1, 2, 5, 5                        |
+
+All six are worded in plain English, the case where keyword search is weakest, and none names an exact command. Six
+questions are too few to say which mode is best in general; that needs 30 to 50 labelled real questions, including
+ones that name a command or keyword. Until then, hybrid stays the default because it is the safer choice when a
+question names an exact term, not because it scored best here.
 
 GitHub Actions runs `ruff check`, `ruff format --check` and `pytest` on every push and pull request
 (`.github/workflows/ci.yml`).
@@ -94,6 +108,7 @@ src/hybrid_search/
   retrieval/        chunking.py, bm25.py, embeddings.py, fusion.py, index.py, search.py
 config/corpus.toml  which lessons to use, and the fixed version
 tests/              offline tests and the small retrieval eval
+scripts/            check.sh (the CI checks) and eval_real_questions.py (six real questions)
 ```
 
 ## License and credits
