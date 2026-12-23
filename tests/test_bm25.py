@@ -66,3 +66,28 @@ def test_a_repeated_query_word_is_only_counted_once():
 def test_empty_query_and_empty_corpus():
     assert list(BM25(["sql join"]).scores("")) == [0]
     assert len(BM25([]).scores("join")) == 0
+
+
+def test_tokenize_keeps_keywords_written_in_capitals_or_backticks():
+    # WHERE, FROM, AS and `if` are stopwords in prose, but keywords in SQL and Python lessons.
+    assert tokenize("SELECT name FROM users WHERE age > 5") == ["select", "name", "from", "user", "where", "age", "5"]
+    assert tokenize("WITH totals AS (...)") == ["with", "total", "as"]
+    assert tokenize("Use `if` and `for` to branch") == ["use", "if", "for", "branch"]
+    # A kept stopword is not made singular: "this" stays "this".
+    assert tokenize("`this`") == ["this"]
+    # A single capital letter ("I", "A") is still dropped, and so is "where" in a normal sentence.
+    assert tokenize("I want to know where the file is") == ["want", "know", "file"]
+
+
+def test_query_for_a_sql_keyword_finds_the_lesson():
+    bm25 = BM25(["Filter rows with the WHERE clause", "Sort rows with ORDER BY", "Group rows with GROUP BY"])
+    scores = bm25.scores("WHERE")
+    assert scores[0] > 0
+    assert list(scores[1:]) == [0, 0]
+
+
+def test_a_fence_cut_off_by_chunking_does_not_turn_prose_into_code():
+    # A chunk can end one code block and start another. The prose between the two fences must
+    # stay prose, so its stopwords are still dropped.
+    chunk = "x = 1\n```\nThe JOIN is how you combine all the tables.\n```sql\nSELECT 1"
+    assert tokenize(chunk) == ["x", "1", "join", "combine", "table", "sql", "select", "1"]

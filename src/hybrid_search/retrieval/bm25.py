@@ -14,14 +14,26 @@ this to was we were what when where which who why will with would you your""".sp
 )
 
 
+# Inline code in single backticks on one line, like `if`. Fenced ``` blocks are left out on purpose:
+# chunks can cut a block in half, and a lone fence would pair with the wrong one across prose.
+INLINE_CODE = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")
+
+
 def tokenize(text: str) -> list[str]:
-    """Lowercase, split into words, drop stopwords, and turn simple plurals into singulars."""
-    words = re.findall(r"[a-z0-9]+", text.lower())
+    """Lowercase, split into words, drop stopwords, and turn simple plurals into singulars.
+
+    In SQL and Python lessons, WHERE, FROM and `if` are keywords people search for, so a stopword
+    is kept when it is written in capitals or inside backticks. "where is the file" still drops it.
+    """
+    text = INLINE_CODE.sub(lambda match: match.group(1).upper(), text)  # treat code like capitals
     cleaned = []
-    for word in words:
-        if word in STOPWORDS:
+    for original in re.findall(r"[A-Za-z0-9]+", text):
+        word = original.lower()
+        written_as_keyword = len(original) > 1 and original.isupper()
+        if word in STOPWORDS and not written_as_keyword:
             continue
-        if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+        # Kept stopwords are left whole, so "THIS" does not become "thi".
+        if len(word) > 3 and word.endswith("s") and not word.endswith("ss") and word not in STOPWORDS:
             word = word[:-1]
         cleaned.append(word)
     return cleaned
