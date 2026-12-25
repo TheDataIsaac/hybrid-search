@@ -28,24 +28,26 @@ fetch  ->  convert  ->  index  ->  search
 
 ## Run it
 
-Needs Python 3.11 or newer and git.
+Needs Python 3.11 or newer, git and [uv](https://docs.astral.sh/uv/).
 
 ```
-python -m venv .venv
-.venv\Scripts\activate                     (on macOS or Linux: source .venv/bin/activate)
-pip install -e .
+uv sync                                             # install the versions pinned in uv.lock
 
-python -m hybrid_search fetch                # download the lessons (about 12 MB)
-python -m hybrid_search convert              # clean them into documents
-python -m hybrid_search index                # chunk and embed (a few minutes the first time)
-python -m hybrid_search search "how do I combine two tables in SQL"
+uv run python -m hybrid_search fetch                # download the lessons (about 12 MB)
+uv run python -m hybrid_search convert              # clean them into documents
+uv run python -m hybrid_search index                # chunk and embed (a few minutes the first time)
+uv run python -m hybrid_search search "how do I combine two tables in SQL"
 ```
+
+Without uv, `pip install -e .` in a virtual environment also works. It ignores `uv.lock` and installs the newest
+versions, and you drop `uv run` from the commands. On Linux it also downloads torch's GPU libraries, several gigabytes
+that `uv sync` skips.
 
 To have a language model answer from the best lessons and cite them (needs an OpenAI key in `OPENAI_API_KEY`,
 or in a `.env` file in the project folder):
 
 ```
-python -m hybrid_search ask "what is the difference between a stack and a queue"
+uv run python -m hybrid_search ask "what is the difference between a stack and a queue"
 ```
 
 Try `--mode bm25`, `--mode dense` and `--mode hybrid` on the same question to see how the methods differ.
@@ -55,11 +57,11 @@ Each result shows where keyword search and meaning search placed it.
 
 ## Tests
 
-The tests run offline in under a second. They need no model download, no index and no API key.
+The tests run offline in a few seconds. They need no model download, no index and no API key.
 
 ```
-pip install -e ".[dev]"
-pytest
+uv sync --extra dev
+uv run pytest
 ```
 
 They cover chunking (the size limit, where chunks break, and that no text is lost, repeated or reordered), BM25 (one
@@ -67,9 +69,10 @@ score worked out by hand from the formula, rare words, repeated words, chunk len
 lesson once at its best chunk, the three modes, empty questions). In the tests, meaning search uses a small stand-in
 for the model (`tests/helpers.py`) that treats a fixed list of words as having the same meaning.
 
-`tests/test_eval_metrics.py` is a small retrieval eval: 12 made-up lessons and 10 questions. Some questions are worded
-differently from their lesson, which keyword search misses, and some name an exact command, which meaning search mixes
-up with similar lessons. Run `pytest tests/test_eval_metrics.py -s` to print the table:
+`tests/test_eval_metrics.py` is a unit test of the merge on synthetic data, not a benchmark. It has 12 made-up lessons
+and 10 questions, chosen to hit each method's blind spot. Some questions are worded differently from their lesson,
+which keyword search misses, and some name an exact command, which meaning search mixes up with similar lessons. Run
+`uv run pytest tests/test_eval_metrics.py -s` to print the table:
 
 | Mode            | MRR@3 | Recall@3 |
 | --------------- | ----- | -------- |
@@ -81,8 +84,8 @@ The test fails if hybrid stops beating both. These numbers show that the merge c
 come from made-up lessons and a stand-in model, so they say nothing about quality on the real freeCodeCamp lessons.
 
 **On the real lessons, meaning search wins so far.** Step 4 of `notebooks/try_it.ipynb` asks six real questions
-against the real index and model. `python scripts/eval_real_questions.py` runs the same six offline (index built on
-23 December 2026):
+against the real index and model. `uv run python scripts/eval_real_questions.py` runs the same six offline (index
+built on 23 December 2026):
 
 | Mode            | MRR@10 | Recall@3 | Place of the right lesson, per question |
 | --------------- | ------ | -------- | --------------------------------------- |
@@ -95,8 +98,8 @@ questions are too few to say which mode is best in general; that needs 30 to 50 
 ones that name a command or keyword. Until then, hybrid stays the default because it is the safer choice when a
 question names an exact term, not because it scored best here.
 
-GitHub Actions runs `ruff check`, `ruff format --check` and `pytest` on every push and pull request
-(`.github/workflows/ci.yml`).
+GitHub Actions installs the project from `uv.lock`, then runs `ruff check`, `ruff format --check` and `pytest` on every
+push and pull request (`.github/workflows/ci.yml`).
 
 ## Layout
 
@@ -107,7 +110,7 @@ src/hybrid_search/
   ingest/           fetch.py (download), convert.py (clean into documents)
   retrieval/        chunking.py, bm25.py, embeddings.py, fusion.py, index.py, search.py
 config/corpus.toml  which lessons to use, and the fixed version
-tests/              offline tests and the small retrieval eval
+tests/              offline tests, on made-up lessons
 scripts/            check.sh (the CI checks) and eval_real_questions.py (six real questions)
 ```
 

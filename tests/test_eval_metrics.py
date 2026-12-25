@@ -1,14 +1,15 @@
-"""A small retrieval eval: does hybrid search find the right lesson more often than either method alone?
+"""A unit test of the merge on synthetic data: hybrid search should cover the blind spot of each method alone.
 
-The lessons and questions below are made up for this test, and meaning search uses ToyEmbedder, not the real
-model. So the numbers check that the search and the merge behave as designed. They are not a measure of how
-well the real system does on freeCodeCamp's lessons. Nothing here is random, so every run gives the same numbers.
+This is not a benchmark. The lessons and questions below are made up for this test, and meaning search uses
+ToyEmbedder, not the real model. So the numbers check that the search and the merge behave as designed. They say
+nothing about how well the real system does on freeCodeCamp's lessons (scripts/eval_real_questions.py asks it real
+questions). Nothing here is random, so every run gives the same numbers.
 
 The questions are of two kinds, because each search method has a typical blind spot:
 - worded differently from the lesson ("put two tables together" for a lesson about joins): keyword search misses;
 - naming an exact command ("git stash", "HAVING"): meaning search confuses lessons on similar topics.
 
-Run  pytest tests/test_eval_metrics.py -s  to print the table.
+Run  uv run pytest tests/test_eval_metrics.py -s  to print the table.
 """
 
 import pytest

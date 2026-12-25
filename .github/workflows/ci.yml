@@ -1,6 +1,6 @@
 name: CI
 
-# Checks code style and runs the offline tests and the small retrieval eval on every push and pull request.
+# Installs the project from uv.lock, checks code style and runs the offline tests on every push and pull request.
 # No network calls during the tests and no API keys.
 on:
   push:
@@ -13,21 +13,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
+          enable-cache: true
 
-      - name: Install the test tools
-        # The tests swap the embedding model for a small stand-in (tests/helpers.py), so CI needs only these three.
-        # Installing the whole project would pull in torch and its GPU libraries, several gigabytes on Linux.
-        # The versions match uv.lock.
-        run: pip install numpy==2.5.4 pytest==9.2.0 ruff==0.17.3
+      - name: Install the project
+        # --locked fails if uv.lock no longer matches pyproject.toml.
+        # On Linux, pyproject.toml points torch at the CPU-only build, so no GPU libraries are downloaded.
+        run: uv sync --locked --extra dev
+
+      - name: Check the main dependencies import
+        # The tests swap the embedding model for a small stand-in (tests/helpers.py), so they never load these two.
+        run: uv run python -c "import openai, sentence_transformers"
 
       - name: Lint
-        run: ruff check .
+        run: uv run ruff check .
 
       - name: Check formatting
-        run: ruff format --check .
+        run: uv run ruff format --check .
 
       - name: Run tests
-        run: pytest
+        run: uv run pytest

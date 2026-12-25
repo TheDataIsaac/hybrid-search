@@ -8,6 +8,7 @@ license = { text = "MIT" }
 dependencies = [
     "numpy",                  # fast maths on the embeddings
     "sentence-transformers",  # makes the embeddings on your own computer
+    "torch",                  # runs the embedding model; listed so the CPU-only source below applies
     "openai",                 # the language model that writes the answer (the "ask" command)
 ]
 
@@ -21,6 +22,15 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+# On Linux, PyPI's torch brings several gigabytes of GPU libraries. The embedding model is small, so use the CPU build.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true  # only torch comes from here
 
 [tool.ruff]
 line-length = 130
