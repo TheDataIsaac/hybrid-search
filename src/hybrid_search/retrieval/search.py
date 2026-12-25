@@ -18,11 +18,16 @@ VALID_MODES = ("hybrid", "dense", "bm25")
 
 
 def _validate_index(chunks: list[dict], embeddings: np.ndarray | None, embedder, meta_path: Path | None) -> None:
-    if embeddings is not None and len(embeddings) != len(chunks):
-        raise ValueError(
-            f"Index mismatch: {len(embeddings)} embeddings for {len(chunks)} chunks. "
-            "Rebuild with `python -m hybrid_search index`."
-        )
+    if embeddings is not None:
+        if embeddings.ndim != 2:
+            raise ValueError(
+                f"Embeddings must be a 2D array, got shape {embeddings.shape}. Rebuild with `python -m hybrid_search index`."
+            )
+        if len(embeddings) != len(chunks):
+            raise ValueError(
+                f"Index mismatch: {len(embeddings)} embeddings for {len(chunks)} chunks. "
+                "Rebuild with `python -m hybrid_search index`."
+            )
     if meta_path is None or not meta_path.exists():
         return
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
@@ -61,8 +66,10 @@ class SearchEngine:
         """
         meta_path: Path | None = None
         if chunks is None:
+            if embeddings is not None:
+                raise ValueError("chunks must be provided when embeddings are passed directly.")
             directory = index_dir or INDEX_DIR
-            if not (directory / "chunks.json").exists():
+            if not (directory / "chunks.json").exists() or not (directory / "embeddings.npy").exists():
                 raise SystemExit("No index yet. Run:  python -m hybrid_search index")
             chunks = json.loads((directory / "chunks.json").read_text(encoding="utf-8"))
             embeddings = np.load(directory / "embeddings.npy")
@@ -90,6 +97,8 @@ class SearchEngine:
     def search(self, query: str, top_k: int = 5, mode: str = "hybrid") -> list[dict]:
         if mode not in VALID_MODES:
             raise ValueError(f"Unknown mode {mode!r}. Expected one of: {', '.join(VALID_MODES)}.")
+        if mode in ("dense", "hybrid") and self.embeddings is None:
+            raise ValueError("Embeddings are required for dense or hybrid search.")
         if top_k <= 0 or not self.chunks:
             return []
 
@@ -99,8 +108,6 @@ class SearchEngine:
 
         # Meaning search: only run for dense and hybrid, so bm25 never loads PyTorch/MiniLM.
         if mode in ("dense", "hybrid"):
-            if self.embeddings is None:
-                raise ValueError("Embeddings are required for dense or hybrid search.")
             question_vector = self.embedder.encode([query])[0]
             dense_scores = self.embeddings @ question_vector
             dense_order = [int(i) for i in np.argsort(-dense_scores)]

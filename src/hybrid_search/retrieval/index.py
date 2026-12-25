@@ -73,7 +73,3 @@ def build_index():
         encoding="utf-8",
     )
     print(f"Done in {time.time() - started:.0f} seconds. Saved to {INDEX_DIR}")
-
-
-if __name__ == "__main__":
-    build_index()

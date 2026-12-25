@@ -138,7 +138,3 @@ def convert():
         print(f"  {superblock}: {count} documents")
     if sizes:
         print(f"Characters per document: median {int(statistics.median(sizes))}, longest {max(sizes)}, total {sum(sizes)}")
-
-
-if __name__ == "__main__":
-    convert()

@@ -101,7 +101,3 @@ def fetch(force=False):
         print(f"  {superblock}: {len(blocks)} blocks")
     print(f"Skipped {len(set(skipped))} blocks (quizzes, workshops, labs, reviews and Odin Project material)")
     print(f"Saved to {CACHE_DIR}")
-
-
-if __name__ == "__main__":
-    fetch()

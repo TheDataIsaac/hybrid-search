@@ -181,3 +181,25 @@ def test_loading_index_validates_meta_and_embedding_count(tmp_path):
     np.save(tmp_path / "embeddings.npy", np.array([[1.0, 0.0]], dtype="float32"))
     with pytest.raises(ValueError, match="embeddings"):
         SearchEngine(index_dir=tmp_path, embedder=NamedEmbedder("toy-model"))
+
+
+@pytest.mark.parametrize("chunks", [[chunk("a", "alpha")], []])
+@pytest.mark.parametrize("mode", ["dense", "hybrid"])
+def test_dense_and_hybrid_require_embeddings(chunks, mode):
+    engine = SearchEngine(chunks=chunks, embeddings=None, embedder=FixedEmbedder([1.0, 0.0]))
+    with pytest.raises(ValueError, match="Embeddings are required"):
+        engine.search("alpha", mode=mode)
+    assert isinstance(engine.search("alpha", mode="bm25"), list)
+
+
+def test_init_validates_embedding_dimensions_and_missing_files(tmp_path):
+    chunks = [chunk("a", "alpha"), chunk("b", "beta")]
+    with pytest.raises(ValueError, match="2D array"):
+        SearchEngine(chunks=chunks, embeddings=np.array([1.0, 0.0], dtype="float32"), embedder=FixedEmbedder([1.0, 0.0]))
+
+    with pytest.raises(ValueError, match="chunks must be provided"):
+        SearchEngine(chunks=None, embeddings=np.array([[1.0, 0.0]], dtype="float32"), embedder=FixedEmbedder([1.0, 0.0]))
+
+    (tmp_path / "chunks.json").write_text(json.dumps(chunks), encoding="utf-8")
+    with pytest.raises(SystemExit, match="No index yet"):
+        SearchEngine(index_dir=tmp_path, embedder=FixedEmbedder([1.0, 0.0]))
