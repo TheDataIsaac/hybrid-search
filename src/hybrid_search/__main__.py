@@ -28,6 +28,7 @@ def main():
     ask = commands.add_parser("ask", help="answer a question from the lessons (search + language model)")
     ask.add_argument("query")
     ask.add_argument("--top", type=int, default=4)
+    ask.add_argument("--mode", choices=["hybrid", "dense", "bm25"], default="hybrid")
 
     args = parser.parse_args()
 
@@ -51,7 +52,7 @@ def main():
     elif args.command == "ask":
         from .generate import ask_command as run
 
-        run(args.query, args.top)
+        run(args.query, args.top, args.mode)
 
 
 if __name__ == "__main__":

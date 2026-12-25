@@ -2,21 +2,36 @@
 
 import json
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 import numpy as np
 
 from ..ingest.convert import load_documents
 from ..paths import INDEX_DIR
-from .chunking import split_into_chunks
+from .chunking import MAX_CHARS, MAX_TOKENS, estimate_tokens, split_into_chunks
 from .embeddings import Embedder
 
 
-def make_chunks(documents: list[dict]) -> list[dict]:
+def make_chunks(
+    documents: list[dict],
+    max_chars: int = MAX_CHARS,
+    max_tokens: int | None = MAX_TOKENS,
+    token_counter: Callable[[str], int] | None = None,
+) -> list[dict]:
     """Cut every document into chunks. Each chunk keeps its lesson's title, section and link."""
+    count_tokens = token_counter or estimate_tokens
     chunks = []
     for doc in documents:
-        for position, piece in enumerate(split_into_chunks(doc["text"])):
+        prefix = f"{doc['title']}. {doc['section']}.\n"
+        body_max_tokens = max(1, max_tokens - count_tokens(prefix)) if max_tokens is not None else None
+        pieces = split_into_chunks(
+            doc["text"],
+            max_chars=max_chars,
+            max_tokens=body_max_tokens,
+            token_counter=count_tokens,
+        )
+        for position, piece in enumerate(pieces):
             chunks.append(
                 {
                     "chunk_id": len(chunks),
@@ -26,7 +41,7 @@ def make_chunks(documents: list[dict]) -> list[dict]:
                     "section": doc["section"],
                     "source_url": doc["source_url"],
                     "text": piece,
-                    "search_text": f"{doc['title']}. {doc['section']}.\n{piece}",
+                    "search_text": f"{prefix}{piece}",
                 }
             )
     return chunks
@@ -34,10 +49,12 @@ def make_chunks(documents: list[dict]) -> list[dict]:
 
 def build_index():
     started = time.time()
-    chunks = make_chunks(load_documents())
+    embedder = Embedder()
+    # Leave 6 tokens of headroom below the model's max sequence length for special tokens.
+    model_limit = max(32, getattr(embedder.model, "max_seq_length", 256) - 6)
+    chunks = make_chunks(load_documents(), max_tokens=model_limit, token_counter=embedder.count_tokens)
 
     print(f"{len(chunks)} chunks from {len({c['doc_id'] for c in chunks})} documents. Making embeddings...")
-    embedder = Embedder()
     embeddings = embedder.encode([c["search_text"] for c in chunks], show_progress=True)
 
     INDEX_DIR.mkdir(parents=True, exist_ok=True)

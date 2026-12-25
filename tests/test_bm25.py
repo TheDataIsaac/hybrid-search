@@ -91,3 +91,51 @@ def test_a_fence_cut_off_by_chunking_does_not_turn_prose_into_code():
     # stay prose, so its stopwords are still dropped.
     chunk = "x = 1\n```\nThe JOIN is how you combine all the tables.\n```sql\nSELECT 1"
     assert tokenize(chunk) == ["x", "1", "join", "combine", "table", "sql", "select", "1"]
+
+
+def test_technical_terms_and_regular_plurals_tokenize_cleanly():
+    preserved = [
+        "pandas",
+        "postgres",
+        "status",
+        "analysis",
+        "axis",
+        "alias",
+        "series",
+        "class",
+        "bus",
+        "https",
+        "aws",
+        "js",
+        "ts",
+        "css",
+        "saas",
+        "redis",
+        "kubernetes",
+        "focus",
+        "process",
+    ]
+    assert tokenize(" ".join(preserved)) == preserved
+
+    matching_pairs = [
+        ("size", "sizes"),
+        ("cache", "caches"),
+        ("schema", "schemas"),
+        ("lambda", "lambdas"),
+        ("comma", "commas"),
+        ("api", "apis"),
+        ("video", "videos"),
+        ("repo", "repos"),
+        ("optimize", "optimizes"),
+        ("movie", "movies"),
+        ("cookie", "cookies"),
+        ("branch", "branches"),
+        ("match", "matches"),
+        ("query", "queries"),
+        ("class", "classes"),
+        ("process", "processes"),
+        ("box", "boxes"),
+        ("hash", "hashes"),
+    ]
+    for singular, plural in matching_pairs:
+        assert tokenize(plural) == tokenize(singular), (singular, plural)

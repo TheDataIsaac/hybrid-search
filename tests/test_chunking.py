@@ -1,6 +1,11 @@
 """Tests for split_into_chunks: chunk size, where chunks break, and that no text is lost, repeated or reordered."""
 
-from hybrid_search.retrieval.chunking import split_into_chunks
+import re
+
+import pytest
+
+from hybrid_search.retrieval.chunking import estimate_tokens, split_into_chunks
+from hybrid_search.retrieval.index import make_chunks
 
 
 def sentence(number: int) -> str:
@@ -62,3 +67,71 @@ def test_text_before_an_enormous_sentence_stays_in_front_of_it():
     chunks = split_into_chunks(text, max_chars=100)
     assert "".join(chunks).replace(" ", "") == text.replace(" ", "")
     assert chunks[0] == "Short intro."
+
+
+def _has_balanced_fences(chunk: str) -> bool:
+    fences = [line for line in chunk.splitlines() if re.match(r"^[ \t]*`{3,}", line)]
+    return len(fences) % 2 == 0
+
+
+def test_fenced_code_blocks_with_blank_lines_are_not_split():
+    lesson = (
+        "Define two helper functions:\n\n"
+        "```python\n"
+        "def add(a, b):\n"
+        "    return a + b\n\n\n"
+        "def sub(a, b):\n"
+        "    return a - b\n"
+        "```\n\n"
+        "Call either function with two numbers."
+    )
+    chunks = split_into_chunks(lesson, max_chars=120)
+    assert len(chunks) >= 2
+    assert all(_has_balanced_fences(c) for c in chunks)
+    code_chunks = [c for c in chunks if "```python" in c]
+    assert len(code_chunks) == 1
+    assert "def add" in code_chunks[0] and "def sub" in code_chunks[0]
+
+
+def test_oversized_fenced_code_block_splits_with_balanced_fences():
+    body = "\n".join(f"value_{i} = compute_result({i}, {i + 1})" for i in range(25))
+    lesson = f"```python\n{body}\n```"
+    chunks = split_into_chunks(lesson, max_chars=180, max_tokens=100)
+    assert len(chunks) > 1
+    for chunk in chunks:
+        assert len(chunk) <= 180
+        assert estimate_tokens(chunk) <= 100
+        assert chunk.startswith("```python\n")
+        assert chunk.endswith("\n```")
+        assert _has_balanced_fences(chunk)
+
+
+def test_token_budget_and_prefix_headroom_are_respected():
+    # Dense punctuation/code hits the token budget well before max_chars=900.
+    dense_code = " ".join(f"arr[{i}] = (x_{i} + y_{i}) * 2;" for i in range(40))
+    chunks = split_into_chunks(dense_code, max_chars=900, max_tokens=60)
+    assert len(chunks) > 1
+    assert all(estimate_tokens(c) <= 60 for c in chunks)
+
+    # Custom token_counter works in both split_into_chunks and make_chunks (with prefix headroom).
+    def word_count(s: str) -> int:
+        return len(s.split())
+
+    doc = {
+        "doc_id": "d1",
+        "title": "A Long Lesson Title About SQL Joins",
+        "section": "Relational Databases",
+        "source_url": "https://example.com/d1",
+        "text": " ".join(f"word{i}." for i in range(40)),
+    }
+    indexed = make_chunks([doc], max_chars=900, max_tokens=20, token_counter=word_count)
+    assert len(indexed) > 1
+    assert all(word_count(c["search_text"]) <= 20 for c in indexed)
+
+
+@pytest.mark.parametrize("bad_limit", [0, -10])
+def test_non_positive_chunk_limits_raise_value_error(bad_limit):
+    with pytest.raises(ValueError, match="max_chars"):
+        split_into_chunks("Some lesson text.", max_chars=bad_limit)
+    with pytest.raises(ValueError, match="max_tokens"):
+        split_into_chunks("Some lesson text.", max_tokens=bad_limit)

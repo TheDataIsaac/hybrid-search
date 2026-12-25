@@ -18,6 +18,10 @@ class Embedder:
             self._model = SentenceTransformer(self.model_name)
         return self._model
 
+    def count_tokens(self, text: str) -> int:
+        """Exact token count from the embedding model's tokenizer (excluding special tokens)."""
+        return len(self.model.tokenizer.encode(text, add_special_tokens=False, truncation=False))
+
     def encode(self, texts: list[str], show_progress: bool = False) -> np.ndarray:
         vectors = self.model.encode(texts, batch_size=32, normalize_embeddings=True, show_progress_bar=show_progress)
         return np.asarray(vectors, dtype="float32")

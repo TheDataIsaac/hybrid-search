@@ -3,7 +3,10 @@
 These build a tiny engine in memory (see helpers.py), so they need no index on disk and no model download.
 """
 
+import json
+
 import numpy as np
+import pytest
 from helpers import make_engine, make_lesson
 
 from hybrid_search.retrieval.search import SearchEngine
@@ -99,3 +102,82 @@ def test_results_report_where_each_method_placed_them():
     assert top["doc_id"] == "branches"
     assert top["bm25_place"] == 1
     assert top["dense_place"] == 1
+
+
+def test_bm25_mode_skips_embedder_and_sets_dense_place_to_none():
+    class ExplodingEmbedder:
+        model_name = "never-called"
+
+        def encode(self, texts, show_progress=False):
+            raise AssertionError("BM25 mode must not call embedder.encode")
+
+    chunks = [chunk("sql", "SQL WHERE clause filters rows"), chunk("git", "Git branch guide")]
+    engine = SearchEngine(chunks=chunks, embeddings=None, embedder=ExplodingEmbedder())
+    results = engine.search("WHERE filters", top_k=2, mode="bm25")
+    assert [r["doc_id"] for r in results] == ["sql"]
+    assert results[0]["dense_place"] is None
+    assert results[0]["bm25_place"] == 1
+
+
+def test_lesson_level_rrf_reinforces_multi_chunk_hits():
+    # Lesson "multi" has two chunks: chunk 0 is #1 in dense, chunk 1 is #1 in BM25.
+    # Lesson "single" has one chunk at #2 in both dense and BM25.
+    # Deduplicating per lesson BEFORE RRF gives "multi" 2/61 > "single" 2/62.
+    chunks = [
+        chunk("multi", "semantic overview of exception handling"),
+        chunk("multi", "try except finally keyword reference"),
+        chunk("single", "try except summary"),
+    ]
+    embeddings = np.array([[1.0, 0.0], [0.0, 1.0], [0.8, 0.6]], dtype="float32")
+    engine = SearchEngine(chunks=chunks, embeddings=embeddings, embedder=FixedEmbedder([1.0, 0.0]))
+
+    results = engine.search("try except finally", top_k=2, mode="hybrid")
+    assert [r["doc_id"] for r in results] == ["multi", "single"]
+    assert results[0]["dense_place"] == 1
+    assert results[0]["bm25_place"] == 1
+
+
+@pytest.mark.parametrize("bad_k", [0, -1, -10])
+def test_non_positive_top_k_returns_empty_list(bad_k):
+    engine = make_engine([LONG_LESSON, *OTHER_LESSONS])
+    for mode in ("bm25", "dense", "hybrid"):
+        assert engine.search("join tables", top_k=bad_k, mode=mode) == []
+
+
+def test_invalid_mode_raises_value_error():
+    engine = make_engine([LONG_LESSON, *OTHER_LESSONS])
+    with pytest.raises(ValueError, match="Unknown mode"):
+        engine.search("join tables", mode="keyword")
+
+
+def test_loading_index_validates_meta_and_embedding_count(tmp_path):
+    chunks = [chunk("a", "first lesson"), chunk("b", "second lesson")]
+    embeddings = np.array([[1.0, 0.0], [0.0, 1.0]], dtype="float32")
+    (tmp_path / "chunks.json").write_text(json.dumps(chunks), encoding="utf-8")
+    np.save(tmp_path / "embeddings.npy", embeddings)
+    meta = {"model": "toy-model", "chunks": 2, "embedding_shape": [2, 2]}
+    (tmp_path / "index_meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+    class NamedEmbedder(FixedEmbedder):
+        def __init__(self, model_name: str):
+            super().__init__([1.0, 0.0])
+            self.model_name = model_name
+
+    # Matching metadata loads cleanly.
+    engine = SearchEngine(index_dir=tmp_path, embedder=NamedEmbedder("toy-model"))
+    assert len(engine.chunks) == 2
+
+    # Model mismatch raises ValueError.
+    with pytest.raises(ValueError, match="model"):
+        SearchEngine(index_dir=tmp_path, embedder=NamedEmbedder("other-model"))
+
+    # Chunk count mismatch in index_meta.json raises ValueError.
+    (tmp_path / "index_meta.json").write_text(json.dumps({**meta, "chunks": 99}), encoding="utf-8")
+    with pytest.raises(ValueError, match="chunks"):
+        SearchEngine(index_dir=tmp_path, embedder=NamedEmbedder("toy-model"))
+
+    # Vector count vs chunks.json mismatch raises ValueError even without meta.
+    (tmp_path / "index_meta.json").unlink()
+    np.save(tmp_path / "embeddings.npy", np.array([[1.0, 0.0]], dtype="float32"))
+    with pytest.raises(ValueError, match="embeddings"):
+        SearchEngine(index_dir=tmp_path, embedder=NamedEmbedder("toy-model"))

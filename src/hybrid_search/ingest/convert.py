@@ -13,22 +13,27 @@ KEEP_SECTIONS = {"description", "instructions"}
 
 # Code in a lesson: a fenced block (between lines of ```) or an inline span (between single backticks).
 CODE = re.compile(r"(^[ \t]*```.*?^[ \t]*```[ \t]*$|`[^`\n]+`)", flags=re.DOTALL | re.MULTILINE)
+HTML_COMMENT = re.compile(r"<!--.*?-->", flags=re.DOTALL)
+HTML_BREAK = re.compile(r"<(?:br\s*/?|/(?:p|li|tr|div))>", flags=re.IGNORECASE)
+HTML_CELL = re.compile(r"</(?:td|th)>[ \t]*", flags=re.IGNORECASE)
 # A tag has a letter straight after "<" or "</", so "a < 5" is not a tag.
 HTML_TAG = re.compile(r"</?[A-Za-z][^<>]*>")
 
 
 def parse_header(text: str):
     """Split a lesson file into (header fields, body). The header sits between two lines of '---'."""
-    match = re.match(r"^---\n(.*?)\n---\n(.*)$", text, flags=re.DOTALL)
+    match = re.match(r"^---\r?\n(.*?)\r?\n---\r?\n(.*)$", text, flags=re.DOTALL)
     if not match:
         return {}, text
     header = {}
     lines = match.group(1).splitlines()
     for number, line in enumerate(lines):
-        field = re.match(r"^([A-Za-z]+):\s*(.*)$", line)  # top-level lines only
+        field = re.match(r"^([A-Za-z][A-Za-z0-9_-]*):\s*(.*)$", line)  # top-level lines only
         if not field:
             continue
-        value = field.group(2).strip().strip("'\"")
+        value = field.group(2).strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
         if value in (">", ">-", "|", "|-"):
             # A long value wrapped onto the next indented lines. Join them with spaces.
             wrapped = []
@@ -43,7 +48,7 @@ def parse_header(text: str):
 
 def keep_wanted_sections(body: str) -> str:
     """Return only the description and instructions parts. Section titles look like '# --description--'."""
-    parts = re.split(r"(?m)^# --([a-z-]+)--[ \t]*$", body)
+    parts = re.split(r"(?m)^# --([a-z-]+)--[ \t]*\r?$", body)
     kept = [parts[i + 1] for i in range(1, len(parts) - 1, 2) if parts[i] in KEEP_SECTIONS]
     return "\n\n".join(kept)
 
@@ -52,7 +57,11 @@ def clean_text(text: str) -> str:
     """Remove HTML tags and editor markers, and tidy the whitespace. HTML is only cleaned outside code."""
     parts = CODE.split(text)  # prose and code take turns: prose at 0, 2, 4..., code at 1, 3, 5...
     for i in range(0, len(parts), 2):
-        parts[i] = html.unescape(HTML_TAG.sub("", parts[i])).replace("\\-", "-")
+        prose = HTML_COMMENT.sub("", parts[i])
+        prose = HTML_BREAK.sub("\n", prose)
+        prose = HTML_CELL.sub(" ", prose)
+        prose = HTML_TAG.sub("", prose)
+        parts[i] = html.unescape(prose).replace("\\-", "-")
     text = "".join(parts)
     text = re.sub(r"--fcc-editable-region--", "", text)
     text = re.sub(r"[ \t]+\n", "\n", text)
@@ -114,9 +123,12 @@ def convert():
                 )
 
     # Blocks from The Odin Project have a different license. None may get through.
-    assert not any(d["block"].startswith("top-") for d in documents), "Odin Project material found"
+    if any(d["block"].startswith("top-") for d in documents):
+        raise RuntimeError("Odin Project material found")
 
-    DOCUMENTS_FILE.write_text("\n".join(json.dumps(d, ensure_ascii=False) for d in documents) + "\n", encoding="utf-8")
+    DOCUMENTS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    content = "\n".join(json.dumps(d, ensure_ascii=False) for d in documents)
+    DOCUMENTS_FILE.write_text(content + ("\n" if content else ""), encoding="utf-8")
 
     sizes = [len(d["text"]) for d in documents]
     print(f"Wrote {len(documents)} documents to {DOCUMENTS_FILE}")
@@ -124,7 +136,8 @@ def convert():
     for superblock in manifest["blocks_by_superblock"]:
         count = sum(1 for d in documents if d["superblock"] == superblock)
         print(f"  {superblock}: {count} documents")
-    print(f"Characters per document: median {int(statistics.median(sizes))}, longest {max(sizes)}, total {sum(sizes)}")
+    if sizes:
+        print(f"Characters per document: median {int(statistics.median(sizes))}, longest {max(sizes)}, total {sum(sizes)}")
 
 
 if __name__ == "__main__":
